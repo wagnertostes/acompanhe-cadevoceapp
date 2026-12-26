@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport"
+      content="width=device-width, initial-scale=1">
+
+<title>CadêVocêApp | Meu Trajeto</title>
+
+<style>
+body {
+  font-family: Arial, sans-serif;
+  background: #f4f8ef;
+  margin: 0;
+  padding: 20px;
+  color: #333;
+}
+
+.container {
+  max-width: 700px;
+  margin: auto;
+  background: white;
+  padding: 20px;
+  border-radius: 12px;
+}
+
+h1 {
+  color: #4b7614;
+  text-align: center;
+}
+
+.status {
+  padding: 15px;
+  background: #eef5e8;
+  border-radius: 8px;
+  margin-top: 15px;
+}
+
+button {
+  padding: 12px;
+  background: #4b7614;
+  color: white;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>CadêVocêApp</h1>
+
+<h2>Meu Trajeto</h2>
+
+<div class="status">
+  <p id="status">Consultando sessão...</p>
+  <p id="atualizacao"></p>
+</div>
+
+<p>
+  O acompanhamento depende das atualizações
+  enviadas pelo celular.
+</p>
+
+<button onclick="carregarTrajeto()">
+  Atualizar informações
+</button>
+
+</div>
+
+<script>
+const sessionId = "f1b04409-b2cc-4dce-8614-e7a6e16e6d22";
+
+async function carregarTrajeto() {
+  const status = document.getElementById('status');
+  const atualizacao = document.getElementById('atualizacao');
+
+  try {
+    const resposta = await fetch(
+      './' + sessionId + '.json?t=' + Date.now(),
+      { cache: 'no-store' }
+    );
+
+    if (!resposta.ok) {
+      throw new Error('HTTP ' + resposta.status);
+    }
+
+    const dados = await resposta.json();
+
+    if (dados.sessionId !== sessionId) {
+      throw new Error('Sessão inválida');
+    }
+
+    status.textContent =
+      dados.status === 'preparando'
+        ? 'Sessão criada. Aguardando acompanhamento.'
+        : 'Estado: ' + dados.status;
+
+    atualizacao.textContent =
+      'Última atualização: ' +
+      new Date(dados.updatedAt).toLocaleString('pt-BR');
+
+  } catch (erro) {
+    status.textContent =
+      'Não foi possível consultar o trajeto.';
+
+    atualizacao.textContent = '';
+  }
+}
+
+carregarTrajeto();
+</script>
+
+</body>
+</html>
