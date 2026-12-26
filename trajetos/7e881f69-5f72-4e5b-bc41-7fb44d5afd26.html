@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport"
+      content="width=device-width, initial-scale=1">
+
+<title>CadêVocêApp | Meu Trajeto</title>
+
+<style>
+body {
+  font-family: Arial, sans-serif;
+  background: #f4f8ef;
+  margin: 0;
+  padding: 20px;
+  color: #333;
+}
+
+.container {
+  max-width: 700px;
+  margin: auto;
+  padding: 20px;
+  background: white;
+  border-radius: 12px;
+}
+
+h1 {
+  color: #4b7614;
+  text-align: center;
+}
+
+.info {
+  padding: 15px;
+  background: #eef5e8;
+  border-radius: 8px;
+  margin-top: 15px;
+}
+
+button {
+  padding: 12px;
+  background: #4b7614;
+  color: white;
+  border: none;
+  border-radius: 6px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>CadêVocêApp</h1>
+<h2>Meu Trajeto</h2>
+
+<div class="info">
+  <p id="status">Carregando localização...</p>
+  <p id="coordenadas"></p>
+  <p id="horario"></p>
+  <p id="precisao"></p>
+</div>
+
+<p id="mapa"></p>
+
+<button onclick="carregarTrajeto()">
+  Atualizar localização
+</button>
+
+</div>
+
+<script>
+const sessionId = "7e881f69-5f72-4e5b-bc41-7fb44d5afd26";
+
+function hexParaBytes(hex) {
+  if (
+    !hex ||
+    hex.length % 2 !== 0 ||
+    !/^[0-9a-f]+$/i.test(hex)
+  ) {
+    throw new Error('Dados criptográficos inválidos');
+  }
+
+  const bytes = new Uint8Array(hex.length / 2);
+
+  for (let i = 0; i < bytes.length; i++) {
+    bytes[i] = parseInt(
+      hex.substring(i * 2, i * 2 + 2),
+      16
+    );
+  }
+
+  return bytes;
+}
+
+async function descriptografar(dados, chaveHex) {
+  if (
+    dados.version !== 1 ||
+    dados.algorithm !== 'AES-256-GCM' ||
+    chaveHex.length !== 64
+  ) {
+    throw new Error('Formato de criptografia inválido');
+  }
+
+  const chave = await crypto.subtle.importKey(
+    'raw',
+    hexParaBytes(chaveHex),
+    { name: 'AES-GCM' },
+    false,
+    ['decrypt']
+  );
+
+  const texto = await crypto.subtle.decrypt(
+    {
+      name: 'AES-GCM',
+      iv: hexParaBytes(dados.iv),
+      tagLength: 128
+    },
+    chave,
+    hexParaBytes(dados.ciphertext)
+  );
+
+  return JSON.parse(
+    new TextDecoder().decode(texto)
+  );
+}
+
+async function carregarTrajeto() {
+  const status = document.getElementById('status');
+
+  try {
+    const chave = location.hash.substring(1);
+
+    if (!/^[0-9a-f]{64}$/i.test(chave)) {
+      throw new Error('Chave de leitura ausente ou inválida');
+    }
+
+    const resposta = await fetch(
+      './' + sessionId + '.json?t=' + Date.now(),
+      { cache: 'no-store' }
+    );
+
+    if (!resposta.ok) {
+      throw new Error('Arquivo não disponível');
+    }
+
+    const conteudo = await resposta.json();
+
+    const dados = await descriptografar(
+      conteudo,
+      chave
+    );
+
+    if (
+      dados.sessionId !== sessionId ||
+      !Array.isArray(dados.points)
+    ) {
+      throw new Error('Sessão inválida');
+    }
+
+    const pontos = dados.points;
+
+    if (!pontos.length) {
+      status.textContent = 'Aguardando localização';
+      return;
+    }
+
+    const ultimo = pontos[pontos.length - 1];
+
+    status.textContent = 'Última localização registrada';
+
+    document.getElementById('coordenadas').textContent =
+      'Latitude: ' + ultimo.latitude +
+      ' | Longitude: ' + ultimo.longitude;
+
+    document.getElementById('horario').textContent =
+      'Horário: ' +
+      new Date(ultimo.timestamp).toLocaleString('pt-BR');
+
+    document.getElementById('precisao').textContent =
+      'Precisão estimada: ' +
+      (ultimo.accuracy ?? 'não informada') +
+      ' metros';
+
+    const urlMapa =
+      'https://www.google.com/maps?q=' +
+      encodeURIComponent(
+        ultimo.latitude + ',' + ultimo.longitude
+      );
+
+    const link = document.createElement('a');
+    link.href = urlMapa;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = 'Abrir localização no mapa';
+
+    const areaMapa = document.getElementById('mapa');
+    areaMapa.replaceChildren(link);
+
+  } catch (erro) {
+    status.textContent =
+      'Não foi possível consultar a localização: ' +
+      erro.message;
+  }
+}
+
+carregarTrajeto();
+</script>
+
+</body>
+</html>
