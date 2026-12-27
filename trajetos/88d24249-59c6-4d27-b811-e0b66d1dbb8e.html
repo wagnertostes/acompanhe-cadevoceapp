@@ -87,7 +87,25 @@ Carregando trajeto...
 
 <p id="horario"></p>
 
+<p id="coordenadas"></p>
+
 <p id="precisao"></p>
+
+<p>
+  <a
+    id="linkMapa"
+    href="#"
+    target="_blank"
+    rel="noopener noreferrer"
+    style="
+      color:#4b7614;
+      font-weight:bold;
+      display:none;
+    "
+  >
+    Abrir última localização no Google Maps
+  </a>
+</p>
 
 </div>
 
@@ -216,14 +234,66 @@ function desenharTrajeto(pontos) {
 
   if (coordenadas.length > 1) {
 
-    L.polyline(
+    /*L.polyline(
       coordenadas,
       {
         color: '#2563eb',
         weight: 5,
         opacity: 0.85
       }
-    ).addTo(camadaTrajeto);
+    ).addTo(camadaTrajeto);*/
+
+    const LIMITE_INTERVALO_MS = 3 * 60 * 1000;
+
+let segmento = [];
+
+const desenharSegmento = () => {
+  if (segmento.length > 1) {
+    L.polyline(segmento, {
+      color: '#2563eb',
+      weight: 5,
+      opacity: 0.85
+    }).addTo(camadaTrajeto);
+  }
+};
+
+for (let i = 0; i < pontos.length; i++) {
+  const ponto = pontos[i];
+
+  if (
+    !Number.isFinite(ponto.latitude) ||
+    !Number.isFinite(ponto.longitude)
+  ) {
+    desenharSegmento();
+    segmento = [];
+    continue;
+  }
+
+  if (i > 0) {
+    const anterior = pontos[i - 1];
+
+    const intervalo =
+      new Date(ponto.timestamp).getTime() -
+      new Date(anterior.timestamp).getTime();
+
+    if (
+      !Number.isFinite(intervalo) ||
+      intervalo < 0 ||
+      intervalo > LIMITE_INTERVALO_MS
+    ) {
+      desenharSegmento();
+      segmento = [];
+    }
+  }
+
+  segmento.push([
+    ponto.latitude,
+    ponto.longitude
+  ]);
+}
+
+desenharSegmento();
+
 
   }
 
@@ -339,6 +409,25 @@ async function carregarTrajeto() {
 
     const ultimo =
       pontos[pontos.length - 1];
+
+document.getElementById(
+  'coordenadas'
+).textContent =
+  'Latitude: ' +
+  ultimo.latitude +
+  ' | Longitude: ' +
+  ultimo.longitude;
+
+const linkMapa =
+  document.getElementById('linkMapa');
+
+linkMapa.href =
+  'https://www.google.com/maps?q=' +
+  encodeURIComponent(
+    ultimo.latitude + ',' + ultimo.longitude
+  );
+
+linkMapa.style.display = 'inline';
 
     status.textContent =
       'Trajeto atualizado';
