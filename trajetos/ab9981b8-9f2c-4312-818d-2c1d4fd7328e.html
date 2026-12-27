@@ -233,15 +233,15 @@ function desenharTrajeto(pontos) {
     coordenadas[coordenadas.length - 1];
 
   L.circleMarker(
-    primeiro,
-    {
-      radius: 9,
-      color: '#ffffff',
-      weight: 2,
-      fillColor: '#16803c',
-      fillOpacity: 1
-    }
-  )
+  primeiro,
+  {
+    radius: 14,
+    color: '#16803c',
+    weight: 4,
+    fillColor: '#ffffff',
+    fillOpacity: 0.3
+  }
+)
   .bindPopup('Início do trajeto')
   .addTo(camadaTrajeto);
 
