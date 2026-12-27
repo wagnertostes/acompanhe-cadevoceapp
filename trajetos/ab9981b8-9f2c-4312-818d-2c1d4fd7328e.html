@@ -1,26 +1,35 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
+
 <head>
 <meta charset="UTF-8">
+
 <meta name="viewport"
-      content="width=device-width, initial-scale=1">
+content="width=device-width, initial-scale=1">
 
 <title>CadêVocêApp | Meu Trajeto</title>
 
+<link
+rel="stylesheet"
+href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
 <style>
+
 body {
   font-family: Arial, sans-serif;
   background: #f4f8ef;
   margin: 0;
-  padding: 20px;
+  padding: 15px;
   color: #333;
 }
 
 .container {
-  max-width: 700px;
+  max-width: 900px;
   margin: auto;
-  padding: 20px;
   background: white;
+  padding: 20px;
   border-radius: 12px;
 }
 
@@ -29,20 +38,34 @@ h1 {
   text-align: center;
 }
 
+h2 {
+  text-align: center;
+}
+
+#map {
+  height: 450px;
+  width: 100%;
+  border-radius: 10px;
+  margin-top: 20px;
+}
+
 .info {
-  padding: 15px;
   background: #eef5e8;
+  padding: 15px;
   border-radius: 8px;
   margin-top: 15px;
 }
 
 button {
-  padding: 12px;
   background: #4b7614;
   color: white;
   border: none;
   border-radius: 6px;
+  padding: 12px;
+  margin-top: 15px;
+  font-size: 16px;
 }
+
 </style>
 </head>
 
@@ -51,33 +74,46 @@ button {
 <div class="container">
 
 <h1>CadêVocêApp</h1>
+
 <h2>Meu Trajeto</h2>
 
 <div class="info">
-  <p id="status">Carregando localização...</p>
-  <p id="coordenadas"></p>
-  <p id="horario"></p>
-  <p id="precisao"></p>
+
+<p id="status">
+Carregando trajeto...
+</p>
+
+<p id="quantidade"></p>
+
+<p id="horario"></p>
+
+<p id="precisao"></p>
+
 </div>
 
-<p id="mapa"></p>
+<div id="map"></div>
 
 <button onclick="carregarTrajeto()">
-  Atualizar localização
+Atualizar trajeto
 </button>
 
 </div>
 
 <script>
+
 const sessionId = "ab9981b8-9f2c-4312-818d-2c1d4fd7328e";
 
+let mapa = null;
+let camadaTrajeto = null;
+
 function hexParaBytes(hex) {
+
   if (
-    !hex ||
+    typeof hex !== 'string' ||
     hex.length % 2 !== 0 ||
     !/^[0-9a-f]+$/i.test(hex)
   ) {
-    throw new Error('Dados criptográficos inválidos');
+    throw new Error('Formato hexadecimal inválido');
   }
 
   const bytes = new Uint8Array(hex.length / 2);
@@ -93,12 +129,13 @@ function hexParaBytes(hex) {
 }
 
 async function descriptografar(dados, chaveHex) {
+
   if (
     dados.version !== 1 ||
     dados.algorithm !== 'AES-256-GCM' ||
-    chaveHex.length !== 64
+    !/^[0-9a-f]{64}$/i.test(chaveHex)
   ) {
-    throw new Error('Formato de criptografia inválido');
+    throw new Error('Dados criptográficos inválidos');
   }
 
   const chave = await crypto.subtle.importKey(
@@ -109,7 +146,7 @@ async function descriptografar(dados, chaveHex) {
     ['decrypt']
   );
 
-  const texto = await crypto.subtle.decrypt(
+  const resultado = await crypto.subtle.decrypt(
     {
       name: 'AES-GCM',
       iv: hexParaBytes(dados.iv),
@@ -120,35 +157,168 @@ async function descriptografar(dados, chaveHex) {
   );
 
   return JSON.parse(
-    new TextDecoder().decode(texto)
+    new TextDecoder().decode(resultado)
   );
 }
 
+function inicializarMapa() {
+
+  if (typeof L === 'undefined') {
+    throw new Error('Biblioteca do mapa indisponível');
+  }
+
+  if (mapa) {
+    return;
+  }
+
+  mapa = L.map('map').setView(
+    [-15.7801, -47.9292],
+    4
+  );
+
+  L.tileLayer(
+    'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+    {
+      attribution:
+        '&copy; OpenStreetMap contributors',
+      maxZoom: 19
+    }
+  ).addTo(mapa);
+}
+
+function desenharTrajeto(pontos) {
+
+  inicializarMapa();
+
+  if (camadaTrajeto) {
+    mapa.removeLayer(camadaTrajeto);
+  }
+
+  camadaTrajeto = L.featureGroup();
+
+  const coordenadas = pontos
+    .filter(p =>
+      Number.isFinite(p.latitude) &&
+      Number.isFinite(p.longitude) &&
+      p.latitude >= -90 &&
+      p.latitude <= 90 &&
+      p.longitude >= -180 &&
+      p.longitude <= 180
+    )
+    .map(p => [
+      p.latitude,
+      p.longitude
+    ]);
+
+  if (!coordenadas.length) {
+    throw new Error('Nenhuma coordenada válida');
+  }
+
+  if (coordenadas.length > 1) {
+
+    L.polyline(
+      coordenadas,
+      {
+        color: '#2563eb',
+        weight: 5,
+        opacity: 0.85
+      }
+    ).addTo(camadaTrajeto);
+
+  }
+
+  const primeiro = coordenadas[0];
+
+  const ultimo =
+    coordenadas[coordenadas.length - 1];
+
+  L.circleMarker(
+    primeiro,
+    {
+      radius: 9,
+      color: '#ffffff',
+      weight: 2,
+      fillColor: '#16803c',
+      fillOpacity: 1
+    }
+  )
+  .bindPopup('Início do trajeto')
+  .addTo(camadaTrajeto);
+
+  L.circleMarker(
+    ultimo,
+    {
+      radius: 10,
+      color: '#ffffff',
+      weight: 2,
+      fillColor: '#dc2626',
+      fillOpacity: 1
+    }
+  )
+  .bindPopup('Última localização registrada')
+  .addTo(camadaTrajeto);
+
+  camadaTrajeto.addTo(mapa);
+
+  if (coordenadas.length === 1) {
+
+    mapa.setView(primeiro, 16);
+
+  } else {
+
+    mapa.fitBounds(
+      camadaTrajeto.getBounds(),
+      {
+        padding: [30, 30],
+        maxZoom: 17
+      }
+    );
+
+  }
+
+}
+
 async function carregarTrajeto() {
-  const status = document.getElementById('status');
+
+  const status =
+    document.getElementById('status');
 
   try {
-    const chave = location.hash.substring(1);
 
-    if (!/^[0-9a-f]{64}$/i.test(chave)) {
-      throw new Error('Chave de leitura ausente ou inválida');
+    status.textContent =
+      'Atualizando trajeto...';
+
+    const chaveHex =
+      window.location.hash.substring(1);
+
+    if (!/^[0-9a-f]{64}$/i.test(chaveHex)) {
+      throw new Error(
+        'Chave de leitura ausente ou inválida'
+      );
     }
 
     const resposta = await fetch(
-      './' + sessionId + '.json?t=' + Date.now(),
-      { cache: 'no-store' }
+      './' + sessionId +
+      '.json?t=' + Date.now(),
+      {
+        cache: 'no-store'
+      }
     );
 
     if (!resposta.ok) {
-      throw new Error('Arquivo não disponível');
+      throw new Error(
+        'Não foi possível carregar o JSON'
+      );
     }
 
-    const conteudo = await resposta.json();
+    const jsonCriptografado =
+      await resposta.json();
 
-    const dados = await descriptografar(
-      conteudo,
-      chave
-    );
+    const dados =
+      await descriptografar(
+        jsonCriptografado,
+        chaveHex
+      );
 
     if (
       dados.sessionId !== sessionId ||
@@ -160,50 +330,57 @@ async function carregarTrajeto() {
     const pontos = dados.points;
 
     if (!pontos.length) {
-      status.textContent = 'Aguardando localização';
+      status.textContent =
+        'Aguardando localizações';
       return;
     }
 
-    const ultimo = pontos[pontos.length - 1];
+    desenharTrajeto(pontos);
 
-    status.textContent = 'Última localização registrada';
+    const ultimo =
+      pontos[pontos.length - 1];
 
-    document.getElementById('coordenadas').textContent =
-      'Latitude: ' + ultimo.latitude +
-      ' | Longitude: ' + ultimo.longitude;
+    status.textContent =
+      'Trajeto atualizado';
 
-    document.getElementById('horario').textContent =
-      'Horário: ' +
-      new Date(ultimo.timestamp).toLocaleString('pt-BR');
+    document.getElementById(
+      'quantidade'
+    ).textContent =
+      'Pontos registrados: ' +
+      pontos.length;
 
-    document.getElementById('precisao').textContent =
+    document.getElementById(
+      'horario'
+    ).textContent =
+      'Última localização: ' +
+      new Date(
+        ultimo.timestamp
+      ).toLocaleString('pt-BR');
+
+    const precisao =
+      Number(ultimo.accuracy);
+
+    document.getElementById(
+      'precisao'
+    ).textContent =
       'Precisão estimada: ' +
-      (ultimo.accuracy ?? 'não informada') +
-      ' metros';
-
-    const urlMapa =
-      'https://www.google.com/maps?q=' +
-      encodeURIComponent(
-        ultimo.latitude + ',' + ultimo.longitude
+      (
+        Number.isFinite(precisao)
+          ? precisao.toFixed(1) + ' metros'
+          : 'não informada'
       );
 
-    const link = document.createElement('a');
-    link.href = urlMapa;
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-    link.textContent = 'Abrir localização no mapa';
-
-    const areaMapa = document.getElementById('mapa');
-    areaMapa.replaceChildren(link);
-
   } catch (erro) {
+
     status.textContent =
-      'Não foi possível consultar a localização: ' +
-      erro.message;
+      'Erro: ' + erro.message;
+
   }
+
 }
 
 carregarTrajeto();
+
 </script>
 
 </body>
